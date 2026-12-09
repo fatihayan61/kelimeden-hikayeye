@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kelimelerden Hikâye</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#6741d9">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Hikâye Oyunu">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<style>
+:root{--bg:#f6f3ff;--card:#ffffff;--ink:#241a40;--muted:#6e6490;--accent:#6741d9;--on:#ffffff;--line:#e2dbf7;--warn:#e03131;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#17122b;--card:#221b3d;--ink:#f1ecff;--muted:#b3a8d6;--accent:#b197fc;--on:#17122b;--line:#352c5c;--warn:#ff8787}}
+:root[data-theme="dark"]{--bg:#17122b;--card:#221b3d;--ink:#f1ecff;--muted:#b3a8d6;--accent:#b197fc;--on:#17122b;--line:#352c5c;--warn:#ff8787}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:720px;margin:0 auto;padding:16px 16px 40px}
+h1{font-size:24px;margin:0 0 12px}
+h2{font-size:17px;margin:0 0 8px}
+.tabs{display:flex;gap:6px;margin-bottom:14px}
+.tabs button{flex:1;padding:10px 6px;font-weight:600}
+.tabs button.on{background:var(--accent);color:var(--on);border-color:var(--accent)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;margin-bottom:14px}
+button{font:inherit;cursor:pointer;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:10px 14px}
+button.primary{background:var(--accent);color:var(--on);border-color:var(--accent);font-weight:700}
+button.huge{width:100%;padding:16px;font-size:19px;border-radius:16px}
+button:disabled{opacity:.45}
+input[type=text],select{padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);font:inherit}
+input[type=text]{flex:1;min-width:140px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.muted{color:var(--muted);font-size:14px}
+.word{font-size:clamp(34px,11vw,60px);font-weight:800;text-align:center;color:var(--accent);margin:18px 0;word-break:break-word;min-height:1.3em}
+.pop{animation:pop .35s ease-out}
+@keyframes pop{0%{transform:scale(.6);opacity:0}100%{transform:scale(1);opacity:1}}
+@media (prefers-reduced-motion:reduce){.pop{animation:none}}
+.count{text-align:center;font-weight:700}
+.timer{text-align:center;font-size:30px;font-weight:800;min-height:1.3em}
+.timer.low{color:var(--warn)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chip{display:inline-flex;align-items:center;gap:4px;background:var(--bg);border:1px solid var(--line);border-radius:99px;padding:3px 6px 3px 10px;font-size:15px}
+.chip button{border:0;background:transparent;padding:0 6px;font-size:18px;line-height:1;color:var(--muted)}
+.tri{display:grid;gap:10px}
+.tri .t{background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:10px 12px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.tri .t b{display:block;font-size:26px;color:var(--accent);word-break:break-word}
+.lab{font-size:13px;color:var(--muted)}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<script>
+var KEY = "hikaye-v1";
+var DEF = {
+  "Karakter": ["ejderha","robot","kedi","balıkçı","uzaylı","cadı","kral","küçük kız","dede","kurbağa"],
+  "Yer": ["orman","mağara","deniz feneri","uzay istasyonu","eski ev","ada","çarşı","dağ başı","okul bahçesi","gizli bahçe"],
+  "Eşya": ["anahtar","harita","uçurtma","sandık","mektup","fener","şapka","ayna","balon","saat"],
+  "Olay": ["sürpriz","kayıp","fırtına","gizli kapı","yarışma","büyü","yolculuk","buluşma","tuhaf ses","yardım çağrısı"]
+};
+var CATS = ["Karakter","Yer","Eşya","Olay"];
+var S = { words: JSON.parse(JSON.stringify(DEF)), used: [], current: "", count: 0 };
+var ui = { tab: "chain", secs: 0, left: 0, tri: null, confirm: "", timer: null };
+var app = document.getElementById("app");
+
+function load(){ try { var r = localStorage.getItem(KEY); if (r) { var o = JSON.parse(r); if (o && o.words) S = o; } } catch (e) {} }
+function save(){ try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+function el(tag, props, kids){
+  var n = document.createElement(tag);
+  for (var k in (props || {})) {
+    if (k === "text") n.textContent = props[k];
+    else if (k === "class") n.className = props[k];
+    else if (k.slice(0, 2) === "on") n[k] = props[k];
+    else n.setAttribute(k, props[k]);
+  }
+  (kids || []).forEach(function(c){ if (c) n.appendChild(c); });
+  return n;
+}
+function allWords(){ var a = []; CATS.forEach(function(c){ a = a.concat(S.words[c] || []); }); return a; }
+function pick(a){ return a[Math.floor(Math.random() * a.length)]; }
+
+// Tekrarsız çekim: tüm kelimeler bitmeden aynı kelime gelmez.
+function nextWord(){
+  var pool = allWords().filter(function(w){ return S.used.indexOf(w) < 0; });
+  var wrapped = false;
+  if (!pool.length) { S.used = []; pool = allWords(); wrapped = true; }
+  if (!pool.length) return null;
+  var w = pick(pool);
+  S.used.push(w); S.current = w; S.count++;
+  return wrapped;
+}
+function stopTimer(){ if (ui.timer) { clearInterval(ui.timer); ui.timer = null; } }
+function startTimer(){
+  stopTimer(); ui.left = ui.secs;
+  if (!ui.secs) return;
+  ui.timer = setInterval(function(){
+    ui.left--;
+    var t = document.getElementById("tm");
+    if (t) { t.textContent = ui.left > 0 ? ui.left + " sn" : "Süre doldu! ⏰"; t.className = "timer" + (ui.left <= 5 ? " low" : ""); }
+    if (ui.left <= 0) { stopTimer(); try { if (navigator.vibrate) navigator.vibrate(300); } catch (e) {} }
+  }, 1000);
+}
+
+function tabs(){
+  var d = el("div", {class: "tabs"});
+  [["chain", "🔗 Zincir"], ["tri", "🎬 3 Kelime"], ["words", "✏️ Kelimeler"]].forEach(function(t){
+    d.appendChild(el("button", {class: ui.tab === t[0] ? "on" : "", text: t[1], onclick: function(){ stopTimer(); ui.tab = t[0]; ui.confirm = ""; render(); }}));
+  });
+  return d;
+}
+
+function renderChain(){
+  var n = allWords().length;
+  var card = el("div", {class: "card"});
+  card.appendChild(el("p", {class: "muted", text: "Kelime çıkınca sıradaki öğrenci, o kelimeyi kullanarak hikâyeye tek cümle ekler."}));
+  card.appendChild(el("div", {class: "count", text: S.count ? "Cümle " + S.count : "Hikâye henüz başlamadı"}));
+  var w = el("div", {class: "word pop", text: S.current || "?"});
+  card.appendChild(w);
+  var sel = el("select", {"aria-label": "Süre"});
+  [[0, "Süresiz"], [20, "20 sn"], [30, "30 sn"], [60, "60 sn"]].forEach(function(o){
+    var op = el("option", {value: o[0], text: o[1]}); if (ui.secs === o[0]) op.selected = true; sel.appendChild(op);
+  });
+  sel.onchange = function(){ ui.secs = parseInt(sel.value, 10); };
+  card.appendChild(el("div", {id: "tm", class: "timer"}));
+  var btn = el("button", {class: "primary huge", text: "🎲 Yeni kelime", onclick: function(){
+    var r = nextWord(); if (r === null) return;
+    save(); startTimer(); render();
+    if (r) { var m = document.getElementById("msg"); if (m) m.textContent = "Tüm kelimeler bitti, liste baştan başladı."; }
+  }});
+  if (!n) btn.disabled = true;
+  card.appendChild(btn);
+  card.appendChild(el("div", {class: "row", style: "margin-top:10px;justify-content:space-between"}, [
+    el("span", {class: "muted", text: "Süre:"}), sel
+  ]));
+  card.appendChild(el("div", {id: "msg", class: "muted"}));
+  app.appendChild(card);
+
+  var ucard = el("div", {class: "card"}, [el("h2", {text: "Hikâyede kullanılan kelimeler (" + S.used.length + "/" + n + ")"})]);
+  var ch = el("div", {class: "chips"});
+  S.used.forEach(function(x){ ch.appendChild(el("span", {class: "chip", text: x})); });
+  ucard.appendChild(S.used.length ? ch : el("div", {class: "muted", text: "Henüz kelime çekilmedi."}));
+  var tools = el("div", {class: "row", style: "margin-top:12px"});
+  if (ui.confirm !== "story") {
+    tools.appendChild(el("button", {text: "Yeni hikâye başlat", onclick: function(){ ui.confirm = "story"; render(); }}));
+  } else {
+    tools.appendChild(el("span", {class: "muted", text: "Hikâye sıfırlanacak. Emin misin?"}));
+    tools.appendChild(el("button", {class: "primary", text: "Evet", onclick: function(){ stopTimer(); S.used = []; S.current = ""; S.count = 0; ui.confirm = ""; save(); render(); }}));
+    tools.appendChild(el("button", {text: "Vazgeç", onclick: function(){ ui.confirm = ""; render(); }}));
+  }
+  ucard.appendChild(tools);
+  app.appendChild(ucard);
+}
+
+function drawTri(only){
+  var t = ui.tri || {};
+  ["Karakter","Yer","Eşya"].forEach(function(c){
+    if (only && only !== c) return;
+    var a = S.words[c] || []; if (!a.length) { t[c] = "—"; return; }
+    var b = a.filter(function(x){ return x !== t[c]; });
+    t[c] = pick(b.length ? b : a);
+  });
+  ui.tri = t;
+}
+function renderTri(){
+  var card = el("div", {class: "card"}, [el("p", {class: "muted", text: "Her takıma ya da öğrenciye bu üç kelimeyle kısa bir hikâye yazdır. Beğenmediğin kelimeyi tek başına yenileyebilirsin."})]);
+  if (!ui.tri) drawTri();
+  var box = el("div", {class: "tri"});
+  [["Karakter","Kim?"],["Yer","Nerede?"],["Eşya","Neyi buldu / kullandı?"]].forEach(function(p){
+    box.appendChild(el("div", {class: "t"}, [
+      el("div", {}, [el("span", {class: "lab", text: p[1]}), el("b", {class: "pop", text: ui.tri[p[0]]})]),
+      el("button", {"aria-label": p[0] + " yenile", text: "🔄", onclick: function(){ drawTri(p[0]); render(); }})
+    ]));
+  });
+  card.appendChild(box);
+  card.appendChild(el("button", {class: "primary huge", style: "margin-top:12px", text: "🎲 Üçünü de yenile", onclick: function(){ ui.tri = null; render(); }}));
+  app.appendChild(card);
+}
+
+function renderWords(){
+  var inp = el("input", {type: "text", placeholder: "Yeni kelime yaz", autocomplete: "off"});
+  var sel = el("select", {}, CATS.map(function(c){ return el("option", {value: c, text: c}); }));
+  var err = el("div", {class: "muted", style: "min-height:20px"});
+  function add(){
+    var v = inp.value.trim(); if (!v) return;
+    if (allWords().map(function(x){ return x.toLocaleLowerCase("tr"); }).indexOf(v.toLocaleLowerCase("tr")) >= 0) { err.textContent = "“" + v + "” zaten listede."; return; }
+    S.words[sel.value].push(v); save(); ui.tri = null; render();
+  }
+  inp.onkeydown = function(e){ if (e.key === "Enter") add(); };
+  app.appendChild(el("div", {class: "card"}, [
+    el("h2", {text: "Kelime ekle"}),
+    el("div", {class: "row"}, [inp, sel, el("button", {class: "primary", text: "Ekle", onclick: add})]),
+    err
+  ]));
+  CATS.forEach(function(c){
+    var ch = el("div", {class: "chips"});
+    S.words[c].forEach(function(w, i){
+      ch.appendChild(el("span", {class: "chip"}, [el("span", {text: w}), el("button", {"aria-label": w + " sil", text: "×", onclick: function(){
+        S.words[c].splice(i, 1); S.used = S.used.filter(function(x){ return x !== w; }); if (S.current === w) S.current = ""; save(); ui.tri = null; render();
+      }})]));
+    });
+    app.appendChild(el("div", {class: "card"}, [el("h2", {text: c + " (" + S.words[c].length + ")"}), ch]));
+  });
+  var tools = el("div", {class: "row"});
+  if (ui.confirm !== "reset") {
+    tools.appendChild(el("button", {text: "Varsayılan kelimelere dön", onclick: function(){ ui.confirm = "reset"; render(); }}));
+  } else {
+    tools.appendChild(el("span", {class: "muted", text: "Eklediğin kelimeler silinecek. Emin misin?"}));
+    tools.appendChild(el("button", {class: "primary", text: "Evet", onclick: function(){
+      S = { words: JSON.parse(JSON.stringify(DEF)), used: [], current: "", count: 0 }; ui.confirm = ""; ui.tri = null; save(); render();
+    }}));
+    tools.appendChild(el("button", {text: "Vazgeç", onclick: function(){ ui.confirm = ""; render(); }}));
+  }
+  app.appendChild(tools);
+}
+
+function render(){
+  app.textContent = "";
+  app.appendChild(el("h1", {text: "📖 Kelimelerden Hikâye"}));
+  app.appendChild(tabs());
+  if (ui.tab === "chain") renderChain(); else if (ui.tab === "tri") renderTri(); else renderWords();
+}
+
+if ("serviceWorker" in navigator) { try { navigator.serviceWorker.register("sw.js").catch(function(){}); } catch (e) {} }
+load();
+CATS.forEach(function(c){ if (!S.words[c]) S.words[c] = []; });
+if (!S.used) S.used = [];
+render();
+</script>
+</body>
+</html>
